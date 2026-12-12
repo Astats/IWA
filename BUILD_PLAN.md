@@ -634,7 +634,7 @@ It must contain:
 - [ ] 🏁 M4 tagged `v0.4.0`
 
 ### Phase 5 — Server, self-hosting and cloud
-- [ ] Gate: `docs/server-design.md` approved
+- [ ] ⏸ Gate: `docs/server-design.md` approved — 2026-10-23 — draft written (12 decisions in §1, plan edits in §12); waiting for 🧑 HUMAN approval.
 - [ ] 5.1 Server skeleton
 - [ ] 5.2 PostgreSQL and multi-tenancy
 - [ ] 5.3 Authentication (OIDC)
