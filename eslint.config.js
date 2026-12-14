@@ -216,6 +216,22 @@ export default tseslint.config(
     ),
   },
   {
+    files: ['apps/server/**/*.{ts,tsx}'],
+    ignores: TEST_FILES,
+    rules: restrictImports(
+      [
+        'web',
+        'web/*',
+        '@budget/backup',
+        '@budget/backup/*',
+        '@budget/ui',
+        TESTING_IMPORT,
+        DB_TESTING_IMPORT,
+      ],
+      'apps/server may only depend on @budget/core and @budget/db (no client code, no test helpers).',
+    ),
+  },
+  {
     files: ['apps/web/src/features/**/*.{ts,tsx}', 'apps/web/src/components/**/*.{ts,tsx}'],
     ignores: TEST_FILES,
     rules: restrictImports(
