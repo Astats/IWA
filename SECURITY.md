@@ -12,6 +12,7 @@ Please do **not** open a public issue for security problems. Report them private
 - The user's passphrase and the keys derived from it (KEK, DEK)
 - OAuth tokens for cloud backup providers (Phase 3)
 - Backup files (local and cloud) and CSV exports
+- Sync server (Phase 5): the server ledger (every synced user's transactions and categories, in plain form in Postgres, its volume and its dumps); session tokens and cookies, the device secret and one-time Android codes; the OIDC client secret and the Postgres credentials; the audit log (IP addresses, sign-in times)
 
 ### Trust boundaries
 
@@ -19,6 +20,10 @@ Please do **not** open a public issue for security problems. Report them private
 - Web app ↔ browser storage (OPFS / IndexedDB): storage is untrusted, only ciphertext is written
 - Web app ↔ imported files (CSV, backup): untrusted input
 - Web app ↔ cloud providers (Phase 3): untrusted storage, only ciphertext is uploaded
+- Internet ↔ Caddy (TLS termination); Caddy ↔ app and app ↔ Postgres on internal networks (Phase 5)
+- Server ↔ IdP back channel (discovery, JWKS, token endpoint): the IdP is trusted for identity only
+- Browser ↔ IdP front channel (popup / Custom Tab): untrusted redirects come back into the app
+- Client ↔ sync server: the server is trusted with the data's confidentiality (AD16), but every request is untrusted input (another user, a modified client or a device with a wrong clock)
 
 ### Threats and mitigations
 
@@ -34,6 +39,29 @@ Please do **not** open a public issue for security problems. Report them private
 | Information disclosure | Spreadsheet formula injection from an exported CSV                            | Cells starting (after whitespace) with `= + - @ TAB CR` are prefixed with `'`                                                                                                                                  |
 | Denial of service      | Crafted files (huge CSV, gzip bomb, absurd KDF parameters)                    | 5 MB / 50,000 rows / 500 chars per field for CSV (checked before and while parsing, in a worker), 200 MB decompression cap for backups, KDF parameter bounds                                                   |
 | Elevation of privilege | Malicious or vulnerable dependency                                            | Pinned versions, committed lockfile, `pnpm audit`, OSV-Scanner, Semgrep, CodeQL, gitleaks; dependency install scripts denied by default (only `esbuild` allow-listed)                                          |
+
+### Threats and mitigations: server and sync (Phase 5)
+
+From the approved server design (docs/server-design.md §10). Controls marked by step land in that step; "Server and sync" below lists what is in place.
+
+| STRIDE                 | Threat                                                                                   | Mitigation                                                                                                                                                                                                                                                                              |
+| ---------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Spoofing               | Stolen or replayed session cookie or token                                               | `__Host-` cookie, `HttpOnly`, `Secure`, `SameSite=Strict`; tokens 256-bit random and stored hashed; idle and absolute expiry; logout deletes the session; lock binding makes a cookie useless without the device secret held in the unlocked ledger (D3).                               |
+| Spoofing               | Session fixation, login CSRF, authorization-code injection, IdP mix-up                   | Session id always newly generated at the callback; `state` bound to the auth-request cookie; PKCE and `nonce`; exactly one configured issuer and an exact `iss` check; fixed redirect URIs.                                                                                             |
+| Spoofing               | Another Android app catches the custom-scheme redirect                                   | The one-time code needs the PKCE verifier that never leaves the app; 60 s lifetime, single use; `state` check; handler only for the exact path (SEC-M05 pattern).                                                                                                                       |
+| Spoofing               | Anyone with an account at a public IdP signs up on a private server                      | `ACCOUNT_ALLOWLIST` (D11), documented in the self-hosting guide.                                                                                                                                                                                                                        |
+| Tampering              | Cross-site requests that change data                                                     | `SameSite=Strict`, CSRF token on every state-changing cookie request (SEC-S04), the `X-Budget-Device` header (not sendable cross-site without CORS), JSON-only bodies.                                                                                                                  |
+| Tampering              | Crafted push bodies: other users' ids, `user_id` / `server_version` fields, invalid rows | Zod row schemas with unknown keys stripped; `user_id` only from the session; composite keys and same-user foreign keys; check constraints mirrored from SQLite.                                                                                                                         |
+| Tampering              | A device's clock (or a modified client) wins every conflict                              | `updated_at` clamped to server time + 5 min (D9). A user's own devices can still overwrite each other's data: that is the accepted cost of last-write-wins, and local and cloud backups remain the recovery path.                                                                       |
+| Repudiation            | Disputed sign-ins, exports or account deletion                                           | Audit log (6.6) with request ids; no secrets in it.                                                                                                                                                                                                                                     |
+| Information disclosure | One user reads another's data (IDOR, missing filter)                                     | No resource ids in paths; `withUser` wrapper; Postgres row-level security with a non-owner role (D7); composite keys so foreign ids look absent; authorisation matrix tests (SEC-S01).                                                                                                  |
+| Information disclosure | Someone at a locked device reaches the server copy                                       | Lock binding (D3): web requests need the device secret from the encrypted ledger; the Android token is in the ledger. Sync never runs while locked.                                                                                                                                     |
+| Information disclosure | The server operator, a compromised host or a leaked database dump                        | Accepted by AD16 and stated to the user before sync is turned on (8.3). Postgres not published; secrets in Docker secrets; the self-hosting guide requires an encrypted volume (or disk) and encrypted dumps (for example with `age`); managed Postgres with encryption at rest in 5.6. |
+| Information disclosure | Data in logs                                                                             | pino redaction (`authorization`, cookies, `x-budget-device`, `*.note`, `*.amountMinor`, `*.amount_minor`, `code`, `code_verifier`, `token`); request bodies never logged (SEC-S09).                                                                                                     |
+| Information disclosure | XSS on the app origin uses the session                                                   | Unchanged strict CSP, now also as a header with `frame-ancestors 'none'`; the cookie is `HttpOnly`. An XSS in an unlocked app could already read the local data, so the server adds no new data, only a channel; the CSP is the control.                                                |
+| Information disclosure | Clickjacking of the app                                                                  | `frame-ancestors 'none'` in the CSP header (SEC-W15).                                                                                                                                                                                                                                   |
+| Denial of service      | Floods of sign-ins or syncs; huge bodies or accounts                                     | Rate limits (5.1), body limits, push and pull page caps, per-user row quota, `statement_timeout`; Caddy in front.                                                                                                                                                                       |
+| Elevation of privilege | SQL injection; a compromised app process                                                 | Drizzle / parameterised SQL only; the app role cannot change the schema or bypass row-level security; non-root container with a read-only filesystem (SEC-S14); Trivy and ZAP in CI (SEC-S12, SEC-S13).                                                                                 |
 
 ## Cryptography summary
 
@@ -112,6 +140,19 @@ Notes:
 - **Biometric unlock (optional, off by default):** turning it on asks for the passphrase again and stores a second copy of the SQLCipher secret with `@capgo/capacitor-native-biometric` under `BIOMETRY_CURRENT_SET` with no validity window. That is an RSA Keystore key that requires a strong biometric (BiometricPrompt bound to a CryptoObject) for every decryption. Enrolling a new fingerprint or face invalidates the key; the app then turns biometric unlock off and asks for the passphrase (verified on the emulator). The passphrase always works; there is no device-passcode fallback. A cancelled or failed prompt never counts as a wrong passphrase, and the system rate-limits biometric attempts. This is the one exception to "the secret exists only inside the passphrase vault": with biometrics on, a hardware-bound key that only a biometric match releases also protects it.
 - Android backup and device transfer are off (`allowBackup="false"`, `fullBackupContent="false"`, data-extraction rules excluding every domain); users move data with the app's encrypted backups.
 - Known limitation: the plugin can neither open nor delete a ledger whose vault is gone (only possible if `budget-metaSQLite.db` is deleted on its own); creating a new vault then reports a storage error until the app's data is cleared.
+
+## Server and sync (Phase 5)
+
+The optional sync server (`apps/server`, Fastify) follows the approved design in `docs/server-design.md`. In place since Step 5.1:
+
+- **Configuration** is read from environment variables and validated with Zod at startup; any invalid value stops the process. Error messages name the variable, never its value. `PUBLIC_ORIGIN` must be HTTPS (plain HTTP only for loopback during development).
+- **Errors** are RFC 9457 `application/problem+json` with a generic `code` and a server-generated request id (a client-supplied `X-Request-Id` is ignored). Internal errors are logged with that id and answered with a generic 500: no stack traces, SQL or internal messages (SEC-S07).
+- **Input:** JSON only (other content types get 415), 64 KB body limit (413), Zod schemas with unknown keys stripped (SEC-S05).
+- **Headers** (`@fastify/helmet` plus an `onSend` hook), as a fallback for the ones Caddy sets in production (SEC-S08): HSTS (2 years, `includeSubDomains`, no `preload`), `nosniff`, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying camera, microphone, geolocation, payment and USB, COOP `same-origin-allow-popups` (D8), CORP `same-origin`, `X-Frame-Options: DENY`, `Cache-Control: no-store`. The CSP is left to Caddy, which adds `frame-ancestors 'none'`.
+- **Logs** (pino): authorization, cookie, device and CSRF headers and any `note`, `amount_minor`/`amountMinor`, `token`, `code`, `code_verifier` or `password` field are redacted wherever they are logged; request URLs are logged without their query string, because sign-in callbacks carry `code` and `state` there (SEC-S09).
+- **Rate limit:** 120 requests per minute per client IP by default, 429 with `Retry-After` (SEC-S06); stricter per-route limits come with sign-in and sync. `X-Forwarded-For` is only trusted from the addresses in `TRUST_PROXY` (Caddy).
+- **CORS** is off unless `CORS_ORIGINS` lists origins; only those get CORS headers (SEC-S11).
+- `/healthz` and `/readyz` are for the container health check only; Caddy does not route them.
 
 ## Test builds
 
