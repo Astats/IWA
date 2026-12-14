@@ -35,22 +35,28 @@ async function setup(
   });
   const app = await buildApp({ config: { ...CONFIG, ...overrides }, readinessChecks, logStream });
 
+  // Test routes record what they parsed instead of echoing it, so no request data is reflected in
+  // a response.
+  const received: unknown[] = [];
   app.post(
-    '/test/echo',
+    '/test/parse',
     {
       schema: {
         body: z.object({ name: z.string().max(100), amount_minor: z.number().int().optional() }),
-        response: {
-          200: z.object({ name: z.string(), amount_minor: z.number().int().optional() }),
-        },
       },
     },
-    (request) => request.body,
+    (request) => {
+      received.push(request.body);
+      return { ok: true };
+    },
   );
   app.get('/test/boom', () => {
     throw new Error('relation "transactions" does not exist at /srv/app/db.ts:42');
   });
-  app.get('/test/ip', (request) => ({ ip: request.ip }));
+  app.get('/test/ip', (request) => {
+    received.push({ ip: request.ip });
+    return { ok: true };
+  });
   app.post('/test/log', (request) => {
     request.log.info({ headers: request.headers }, 'headers');
     request.log.info({ body: request.body }, 'body');
@@ -63,7 +69,7 @@ async function setup(
   });
 
   await app.ready();
-  return { app, log: () => lines.join('') };
+  return { app, log: () => lines.join(''), received };
 }
 
 function expectProblem(
@@ -173,13 +179,13 @@ describe('input validation (SEC-S05)', () => {
   ) =>
     app.inject({
       method: 'POST',
-      url: '/test/echo',
+      url: '/test/parse',
       payload,
       headers: { 'content-type': contentType },
     });
 
   it('strips unknown fields such as user_id and server_version (mass assignment)', async () => {
-    const { app } = await setup();
+    const { app, received } = await setup();
     const res = await post(
       app,
       JSON.stringify({
@@ -189,14 +195,15 @@ describe('input validation (SEC-S05)', () => {
       }),
     );
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ name: 'a' });
+    expect(received).toEqual([{ name: 'a' }]);
   });
 
   it('stores SQL meta characters literally', async () => {
-    const { app } = await setup();
+    const { app, received } = await setup();
     const name = `'; DROP TABLE transactions; -- "%_\\`;
     const res = await post(app, JSON.stringify({ name }));
-    expect(res.json()).toEqual({ name });
+    expect(res.statusCode).toBe(200);
+    expect(received).toEqual([{ name }]);
   });
 
   it('rejects a body that fails the schema with VALIDATION', async () => {
@@ -324,14 +331,14 @@ describe('proxy trust', () => {
   const forwarded = { 'x-forwarded-for': '203.0.113.7' };
 
   it('ignores X-Forwarded-For unless the proxy is trusted', async () => {
-    const { app } = await setup();
-    const res = await app.inject({ method: 'GET', url: '/test/ip', headers: forwarded });
-    expect(res.json()).toEqual({ ip: '127.0.0.1' });
+    const { app, received } = await setup();
+    await app.inject({ method: 'GET', url: '/test/ip', headers: forwarded });
+    expect(received).toEqual([{ ip: '127.0.0.1' }]);
   });
 
   it('uses X-Forwarded-For from a trusted proxy', async () => {
-    const { app } = await setup({ trustProxy: ['127.0.0.1'] });
-    const res = await app.inject({ method: 'GET', url: '/test/ip', headers: forwarded });
-    expect(res.json()).toEqual({ ip: '203.0.113.7' });
+    const { app, received } = await setup({ trustProxy: ['127.0.0.1'] });
+    await app.inject({ method: 'GET', url: '/test/ip', headers: forwarded });
+    expect(received).toEqual([{ ip: '203.0.113.7' }]);
   });
 });
