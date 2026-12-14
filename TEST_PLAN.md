@@ -330,6 +330,13 @@ Tags used in Playwright test titles: `@smoke`, `@a11y`, `@security`, `@visual`, 
   - idempotent push retry (same batch twice → no duplicates)
   - pull pagination
   - clock-skewed client timestamps
+  - a retried `pushId` returns the stored response
+  - a pull page always contains the categories its transactions use
+  - duplicate category names get suffixes; a transaction in a deleted category restores it; a kind mismatch is refused and kept in the outbox
+  - concurrent pushes by one user never let a pull skip a version (two parallel pushes and a pull, repeated)
+  - property test: client and server merge give the same result for any order of the same changes
+- **Join flow:** empty account; defaults-only device; merge with matching category names; "use the account's data" saves a pre-restore backup first; a different account is refused.
+- **Row-level security:** a raw query as `budget_app` without `SET LOCAL app.user_id` returns no rows; with user A set it never returns user B's rows.
 - **OIDC:** use a mock OIDC provider (e.g. `oauth2-mock-server`) to test valid login and invalid `iss` / `aud` / signature / expired tokens.
 
 ---
@@ -407,7 +414,7 @@ IDs are referenced in commit messages and in the release checklist.
 | ID | Test | Maps to |
 |---|---|---|
 | SEC-S01 | AuthZ matrix: every endpoint × role, IDOR on every resource ID | A01 |
-| SEC-S02 | AuthN: missing, expired or invalid-signature tokens, wrong `aud`/`iss`, and `alg: none` are rejected | A07 |
+| SEC-S02 | AuthN: missing, expired or invalid-signature tokens, wrong `aud`/`iss`, and `alg: none` are rejected; Android code redemption fails with a wrong verifier, a reused code or an expired code | A07 |
 | SEC-S03 | Session cookie flags, rotation, idle/absolute timeout, logout invalidation | A07 |
 | SEC-S04 | CSRF on all state-changing cookie-authenticated routes | A01 |
 | SEC-S05 | Input validation: oversized bodies (413), wrong content type (415), unknown fields stripped, SQL-meta characters stored literally | A05 |
@@ -420,6 +427,8 @@ IDs are referenced in commit messages and in the release checklist.
 | SEC-S12 | **OWASP ZAP baseline** (PR, passive) and **ZAP full/API scan** with the OpenAPI spec (nightly) against `docker compose up`: zero High, Medium alerts triaged | A02, A05 |
 | SEC-S13 | **Trivy**: image and IaC scans with no Critical findings; High findings triaged | A03, A02 |
 | SEC-S14 | Container runs as non-root with a read-only filesystem (asserted via `docker inspect` in CI) | A02 |
+| SEC-S15 | Lock binding: a web request with a valid session cookie but a missing or wrong `X-Budget-Device` is a 401 and is audited | A07, A01 |
+| SEC-S16 | Row-level security: queries as the app role without a user context return no rows; the app role is not the table owner and has no `BYPASSRLS` | A01 |
 
 ### 6.3 Mobile (OWASP MASVS / MASTG, Phase 4)
 | ID | Test | MASVS |
@@ -565,8 +574,8 @@ Record results in `docs/test-reports/<milestone>.md` (date, tester, build/commit
 | 4.1–4.3 | Contract suite on `NativeSqlDriver` (emulator); WebdriverIO smoke (launch, onboarding, add, lock on background, unlock); SEC-M01…M08 |
 | 4.4 | Release pipeline mobile part; manual 8.3 |
 | 5.1 | §4.8 inject tests; SEC-S05, S07, S08, S09 |
-| 5.2 | Contract suite on Postgres; schema parity; SEC-S01 matrix |
-| 5.3 | SEC-S02, S03, S04, S06, S10; mock OIDC provider |
+| 5.2 | `SyncStore` / server repository contract tests on Postgres (sync-only API: there is no Postgres `TransactionRepository`); schema parity; SEC-S01 matrix; SEC-S16 |
+| 5.3 | SEC-S02, S03, S04, S06, S10, S15; mock OIDC provider |
 | 5.4 | §4.8 sync tests; E2E two-context sync journey |
 | 5.5 | SEC-S12, S13, S14; docker-compose smoke in CI |
 | 5.6 | ZAP baseline against staging; manual 8.4 |

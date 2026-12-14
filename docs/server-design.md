@@ -1,9 +1,9 @@
 # Server design (Phase 5)
 
-> **Status: draft for review — 2026-10-23.** This is the Phase 5 gate document (BUILD_PLAN §7,
-> Phase 5). No server code is written until the owner approves it. Section 1 lists the decisions
-> that need an explicit yes or no; section 12 lists the BUILD_PLAN and TEST_PLAN edits that
-> approval implies.
+> **Status: approved — 2026-12-14** (draft 2026-10-23). This is the Phase 5 gate document
+> (BUILD_PLAN §7, Phase 5). The owner accepted all decisions D1–D12 in section 1 as recommended.
+> The BUILD_PLAN and TEST_PLAN edits in section 12 are applied; the SECURITY.md part follows in
+> Step 5.1. The open questions in section 13 remain open.
 
 The server adds **optional, multi-device sync** to the local-first app. It is a self-hosted (or
 the user's own cloud) Fastify API with PostgreSQL and OIDC sign-in, behind Caddy. The app stays
