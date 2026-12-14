@@ -28,7 +28,7 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary', 'html', 'lcov'],
       // Coverage runs all projects (incl. browser mode): Vitest collects nothing when --project filters are used.
-      include: ['packages/*/src/**', 'apps/web/src/**'],
+      include: ['packages/*/src/**', 'apps/web/src/**', 'apps/server/src/**'],
       exclude: [
         '**/*.test.{ts,tsx}',
         '**/*.browser.test.{ts,tsx}',
@@ -37,6 +37,8 @@ export default defineConfig({
         '**/*.d.ts',
         '**/index.ts',
         'apps/web/src/main.tsx',
+        // Process entry (env, listen, signals); the app it builds is covered by apps/server/src/app.test.ts.
+        'apps/server/src/server.ts',
         // Production wiring of the real worker; exercised by the e2e suite.
         'apps/web/src/app/browser-services.ts',
         'apps/web/src/test/**',
@@ -58,6 +60,7 @@ export default defineConfig({
         'packages/backup/src/**': { lines: 90, branches: 85 },
         'packages/db/src/**': { lines: 90, branches: 85 },
         'apps/web/src/**': { lines: 75, branches: 65 },
+        'apps/server/src/**': { lines: 85, branches: 80 },
       },
     },
   },
