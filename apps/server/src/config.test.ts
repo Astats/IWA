@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig } from './config';
+import { ConfigError, loadConfig, loadDatabaseConfig } from './config';
 
-const BASE = { PUBLIC_ORIGIN: 'https://budget.example.com' };
+const DB_URL = 'postgres://budget_app:pw@postgres:5432/budget';
+const BASE = { PUBLIC_ORIGIN: 'https://budget.example.com', DATABASE_URL: DB_URL };
 
 function problemsOf(env: Record<string, string | undefined>): readonly string[] {
   try {
@@ -22,6 +23,7 @@ describe('loadConfig', () => {
       corsOrigins: [],
       trustProxy: [],
       logLevel: 'info',
+      database: { url: DB_URL },
     });
   });
 
@@ -34,6 +36,9 @@ describe('loadConfig', () => {
         CORS_ORIGINS: 'https://a.example.com, https://b.example.com:8443',
         TRUST_PROXY: '172.18.0.0/16,10.0.0.2',
         LOG_LEVEL: 'warn',
+        DATABASE_URL: '',
+        PGHOST: 'postgres',
+        PGPASSWORD_FILE: '/run/secrets/pg_app_password',
       }),
     ).toEqual({
       publicOrigin: 'https://budget.example.com',
@@ -42,6 +47,7 @@ describe('loadConfig', () => {
       corsOrigins: ['https://a.example.com', 'https://b.example.com:8443'],
       trustProxy: ['172.18.0.0/16', '10.0.0.2'],
       logLevel: 'warn',
+      database: { passwordFile: '/run/secrets/pg_app_password' },
     });
   });
 
@@ -54,7 +60,10 @@ describe('loadConfig', () => {
   });
 
   it('requires PUBLIC_ORIGIN', () => {
-    expect(problemsOf({})).toEqual(['PUBLIC_ORIGIN is required']);
+    expect(problemsOf({})).toEqual([
+      'PUBLIC_ORIGIN is required',
+      'DATABASE_URL is required (or PGHOST)',
+    ]);
   });
 
   it.each([
@@ -63,7 +72,7 @@ describe('loadConfig', () => {
     ['https://budget.example.com?x=1', 'origin only'],
     ['budget.example.com', 'origin such as'],
   ])('rejects PUBLIC_ORIGIN %s', (value, fragment) => {
-    const [message] = problemsOf({ PUBLIC_ORIGIN: value });
+    const [message] = problemsOf({ ...BASE, PUBLIC_ORIGIN: value });
     expect(message).toMatch(/^PUBLIC_ORIGIN /);
     expect(message).toContain(fragment);
   });
@@ -71,7 +80,7 @@ describe('loadConfig', () => {
   it.each(['http://localhost:5173', 'http://127.0.0.1:3000', 'http://[::1]:3000'])(
     'allows http on loopback (%s)',
     (value) => {
-      expect(loadConfig({ PUBLIC_ORIGIN: value }).publicOrigin).toBe(value);
+      expect(loadConfig({ ...BASE, PUBLIC_ORIGIN: value }).publicOrigin).toBe(value);
     },
   );
 
@@ -95,11 +104,29 @@ describe('loadConfig', () => {
     const secret = 'postgres://budget:s3cret-password@db/budget';
     let message = '';
     try {
-      loadConfig({ PUBLIC_ORIGIN: secret, PORT: secret, TRUST_PROXY: secret, LOG_LEVEL: secret });
+      loadConfig({
+        PUBLIC_ORIGIN: secret,
+        PORT: secret,
+        TRUST_PROXY: secret,
+        LOG_LEVEL: secret,
+        DATABASE_URL: 'not-a-url s3cret-password',
+      });
     } catch (err) {
       message = (err as Error).message;
     }
     expect(message).toContain('PUBLIC_ORIGIN');
+    expect(message).toContain('DATABASE_URL must be a postgres:// connection URL');
     expect(message).not.toContain('s3cret');
+  });
+});
+
+describe('loadDatabaseConfig', () => {
+  it('needs only the database variables (the migrate command)', () => {
+    expect(loadDatabaseConfig({ DATABASE_URL: DB_URL })).toEqual({ url: DB_URL });
+    expect(loadDatabaseConfig({ PGHOST: 'postgres' })).toEqual({});
+  });
+
+  it('requires DATABASE_URL or PGHOST', () => {
+    expect(() => loadDatabaseConfig({})).toThrow(/DATABASE_URL is required \(or PGHOST\)/);
   });
 });

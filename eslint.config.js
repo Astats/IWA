@@ -89,12 +89,23 @@ const securityRules = {
  * @param {string} message
  */
 const restrictImports = (groups, message) => ({
-  'no-restricted-imports': ['error', { patterns: [{ group: groups, message }] }],
+  // Flat config does not merge rule options: a later 'no-restricted-imports' replaces the base one,
+  // so every boundary rule repeats the base ban on test builders.
+  'no-restricted-imports': [
+    'error',
+    { patterns: [{ group: groups, message }, TEST_BUILDERS_PATTERN] },
+  ],
 });
 
 const TESTING_IMPORT = '@budget/core/testing';
 const BACKUP_TESTING_IMPORT = '@budget/backup/testing';
 const DB_TESTING_IMPORT = '@budget/db/testing';
+
+/** Test builders and fakes never reach production code (base rule, repeated by every boundary). */
+const TEST_BUILDERS_PATTERN = {
+  group: [TESTING_IMPORT, `${TESTING_IMPORT}/*`, BACKUP_TESTING_IMPORT, DB_TESTING_IMPORT],
+  message: 'Test builders must never be imported by production code.',
+};
 /** The only production module allowed to load the fake cloud provider (e2e builds only). */
 const E2E_HOOKS_FILE = 'apps/web/src/app/e2e-hooks.ts';
 
@@ -143,22 +154,7 @@ export default tseslint.config(
       ],
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-confusing-void-expression': ['error', { ignoreArrowShorthand: true }],
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: [
-                TESTING_IMPORT,
-                `${TESTING_IMPORT}/*`,
-                BACKUP_TESTING_IMPORT,
-                DB_TESTING_IMPORT,
-              ],
-              message: 'Test builders must never be imported by production code.',
-            },
-          ],
-        },
-      ],
+      'no-restricted-imports': ['error', { patterns: [TEST_BUILDERS_PATTERN] }],
     },
   },
   {
@@ -229,6 +225,15 @@ export default tseslint.config(
         DB_TESTING_IMPORT,
       ],
       'apps/server may only depend on @budget/core and @budget/db (no client code, no test helpers).',
+    ),
+  },
+  {
+    // The server's Postgres code and driver never reach the client bundle (feature and component
+    // files are covered by the stricter rule below, which bans @budget/db/* entirely).
+    files: ['apps/web/**/*.{ts,tsx}'],
+    rules: restrictImports(
+      ['@budget/db/pg', '@budget/db/pg/*', 'pg', 'pg/*', '@budget/server', '@budget/server/*'],
+      'apps/web must not import server-side code (@budget/db/pg, pg, @budget/server).',
     ),
   },
   {

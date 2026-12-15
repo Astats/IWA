@@ -10,19 +10,27 @@
     "build": "node scripts/build.mjs",
     "start": "node dist/server.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "migrate": "node dist/migrate.mjs"
   },
   "dependencies": {
+    "@budget/core": "workspace:*",
+    "@budget/db": "workspace:*",
     "@fastify/cors": "11.4.3",
     "@fastify/helmet": "13.2.1",
     "@fastify/rate-limit": "11.3.0",
+    "dinero.js": "2.0.2",
+    "drizzle-orm": "0.45.3",
     "fastify": "5.12.8",
     "fastify-type-provider-zod": "7.0.0",
+    "pg": "8.23.1",
+    "uuid": "14.0.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@fastify/swagger": "9.9.5",
     "@types/node": "^24.19.1",
+    "@types/pg": "8.23.1",
     "esbuild": "0.28.2",
     "openapi-types": "12.1.3"
   }

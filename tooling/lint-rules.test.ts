@@ -78,6 +78,30 @@ describe('ESLint architecture boundaries', () => {
     },
   );
 
+  it.each(['apps/server/src/x.ts', 'packages/core/src/x.ts', 'packages/db/src/pg/x.ts'])(
+    'keeps the test-builder ban under package boundary rules (%s)',
+    async (virtualPath) => {
+      const errors = await lintFixture('imports-fake-provider.ts', virtualPath);
+
+      expect(errors).toContain('no-restricted-imports');
+    },
+  );
+
+  it.each(['apps/web/src/app/x.ts', 'apps/web/src/sync/x.ts', 'apps/web/src/features/x.ts'])(
+    'rejects server-side Postgres code in the web app (%s)',
+    async (virtualPath) => {
+      const errors = await lintFixture('imports-db-pg.ts', virtualPath);
+
+      expect(errors).toContain('no-restricted-imports');
+    },
+  );
+
+  it('allows the server to import the Postgres code', async () => {
+    const errors = await lintFixture('imports-db-pg.ts', 'apps/server/src/x.ts');
+
+    expect(errors).not.toContain('no-restricted-imports');
+  });
+
   it('allows the fake cloud provider only in the e2e hook module', async () => {
     const errors = await lintFixture('imports-fake-provider.ts', 'apps/web/src/app/e2e-hooks.ts');
 

@@ -152,7 +152,15 @@ The optional sync server (`apps/server`, Fastify) follows the approved design in
 - **Logs** (pino): authorization, cookie, device and CSRF headers and any `note`, `amount_minor`/`amountMinor`, `token`, `code`, `code_verifier` or `password` field are redacted wherever they are logged; request URLs are logged without their query string, because sign-in callbacks carry `code` and `state` there (SEC-S09).
 - **Rate limit:** 120 requests per minute per client IP by default, 429 with `Retry-After` (SEC-S06); stricter per-route limits come with sign-in and sync. `X-Forwarded-For` is only trusted from the addresses in `TRUST_PROXY` (Caddy).
 - **CORS** is off unless `CORS_ORIGINS` lists origins; only those get CORS headers (SEC-S11).
-- `/healthz` and `/readyz` are for the container health check only; Caddy does not route them.
+- `/healthz` and `/readyz` are for the container health check only; Caddy does not route them. `/readyz` also checks that Postgres answers and the schema is at the version the build expects.
+
+In place since Step 5.2 (tenant isolation, design §4.3, D7):
+
+- **Two roles.** `budget_owner` owns the schema and is used only by the one-shot `migrate` command; the running app connects as `budget_app`, which is not the owner, has no `BYPASSRLS` and gets only `SELECT`/`INSERT`/`UPDATE`/`DELETE` on its tables (`SELECT`/`INSERT`/`DELETE` on the audit log): no DDL, no `TRUNCATE`, nothing for `PUBLIC`. Both roles are created with the database (self-hosting guide, Step 5.5).
+- **Two layers of user scoping.** Synced rows are only reachable through `withUser`, which opens a transaction, sets `app.user_id` for that transaction only and adds `user_id` to every statement. Row-level security (`ENABLE` + `FORCE`, so the owner is bound too) on `categories`, `transactions`, `sessions` and `sync_pushes` matches only that user: a query that forgot the filter, or a pooled connection with no user set, returns no rows, and writes for another user fail the policy check (SEC-S16, tested on a real Postgres).
+- **Keys.** Primary keys are `(user_id, id)` and a transaction's category must belong to the same user, so client-chosen ids never collide across users or reveal that another user's id exists.
+- Rows are validated with the core Zod schemas before they are written; check constraints mirror the SQLite ones. App transactions have a 5-second `statement_timeout`.
+- Database credentials come from `DATABASE_URL` or a Docker secret file (`PGPASSWORD_FILE`); configuration errors and logs never contain them.
 
 ## Test builds
 
