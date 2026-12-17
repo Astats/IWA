@@ -5,6 +5,11 @@ packages:
 # Packages allowed to run install scripts (supply-chain policy: deny by default).
 allowBuilds:
   esbuild: true
+  # Testcontainers (dev-only) via ssh2: optional native crypto/SSH speed-ups, not needed.
+  cpu-features: false
+  ssh2: false
+  # Testcontainers (dev-only) via @grpc/proto-loader: a version-check postinstall, not needed.
+  protobufjs: false
 
 # Supply-chain hardening (Semgrep pnpm rules, TEST_PLAN §6).
 # Only versions published at least 7 days ago are resolved.

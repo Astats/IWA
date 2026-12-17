@@ -5,5 +5,7 @@ export default defineProject({
     name: 'db',
     environment: 'node',
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    // Postgres integration tests need Docker: project db-pg (vitest.pg.config.ts).
+    exclude: ['**/*.int.test.ts', '**/node_modules/**'],
   },
 });

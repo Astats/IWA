@@ -15,6 +15,8 @@ export default defineConfig({
   test: {
     projects: [
       'packages/*/vitest.config.ts',
+      // Postgres integration tests (Docker): excluded from `pnpm test`, run by `pnpm test:server` and CI coverage.
+      'packages/db/vitest.pg.config.ts',
       'apps/*/vitest.config.ts',
       'apps/*/vitest.browser.config.ts',
       'tooling/vitest.config.ts',
@@ -39,6 +41,7 @@ export default defineConfig({
         'apps/web/src/main.tsx',
         // Process entry (env, listen, signals); the app it builds is covered by apps/server/src/app.test.ts.
         'apps/server/src/server.ts',
+        'apps/server/src/migrate.ts',
         // Production wiring of the real worker; exercised by the e2e suite.
         'apps/web/src/app/browser-services.ts',
         'apps/web/src/test/**',

@@ -12,7 +12,7 @@
     "build": "turbo run build",
     "lint": "eslint . --max-warnings=0",
     "typecheck": "turbo run typecheck && tsc -p tsconfig.json",
-    "test": "vitest run --project \"!web-browser\"",
+    "test": "vitest run --project \"!web-browser\" --project \"!db-pg\"",
     "test:e2e": "playwright test --project=chromium",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -24,7 +24,8 @@
     "test:a11y": "playwright test --project=chromium --grep @a11y",
     "test:security": "playwright test --project=chromium --grep @security",
     "size": "size-limit",
-    "lhci": "pnpm dlx @lhci/cli@0.15.1 autorun"
+    "lhci": "pnpm dlx @lhci/cli@0.15.1 autorun",
+    "test:server": "vitest run --project db-pg --project server"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
